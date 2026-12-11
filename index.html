@@ -3,6 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+  <meta name="apple-mobile-web-app-capable" content="yes">
   <title>SOFA AR Viewer</title>
 
   <script src="https://aframe.io/releases/1.4.2/aframe.min.js"></script>
@@ -19,11 +20,23 @@
       font: 15px Arial, sans-serif; text-shadow: 0 1px 4px #000;
       pointer-events: none;
     }
+    #startAR {
+      position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+      z-index: 10000; padding: 14px 22px; border: 0; border-radius: 10px;
+      background: #ffffff; color: #111111; font: bold 16px Arial, sans-serif;
+    }
+    #cameraStatus {
+      position: fixed; bottom: 14px; left: 0; width: 100%; z-index: 9999;
+      text-align: center; color: white; font: 13px Arial, sans-serif;
+      text-shadow: 0 1px 4px #000; pointer-events: none;
+    }
   </style>
 </head>
 
 <body>
   <div id="message">Scan the Hiro marker • Pinch with two fingers to zoom</div>
+  <button id="startAR" type="button">Start AR Camera</button>
+  <div id="cameraStatus">Tap Start AR Camera if the camera stays black.</div>
 
   <a-scene
     embedded
@@ -32,7 +45,7 @@
     arjs="sourceType: webcam; debugUIEnabled: false;">
 
     <a-assets>
-      <a-asset-item id="sofaModel" src="./sofa.glb"></a-asset-item>
+      <a-asset-item id="sofaModel" src="./SOFA.glb"></a-asset-item>
     </a-assets>
 
     <a-marker preset="hiro">
@@ -49,6 +62,61 @@
   </a-scene>
 
   <script>
+    // iPhone Safari camera support: keep AR.js video muted and inline.
+    (function () {
+      const startButton = document.getElementById('startAR');
+      const status = document.getElementById('cameraStatus');
+
+      function prepareCameraVideo() {
+        const videos = document.querySelectorAll('video');
+        videos.forEach(function (video) {
+          video.setAttribute('autoplay', '');
+          video.setAttribute('muted', '');
+          video.setAttribute('playsinline', '');
+          video.setAttribute('webkit-playsinline', '');
+          video.autoplay = true;
+          video.muted = true;
+          video.playsInline = true;
+          video.setAttribute('playsinline', 'true');
+        });
+        return videos;
+      }
+
+      async function startCameraPlayback() {
+        const videos = prepareCameraVideo();
+        if (!videos.length) {
+          status.textContent = 'Waiting for camera…';
+          return;
+        }
+        let started = false;
+        for (const video of videos) {
+          try {
+            await video.play();
+            started = true;
+          } catch (error) {
+            console.warn('Safari camera playback:', error);
+          }
+        }
+        status.textContent = started ? 'Camera ready • Scan the Hiro marker' : 'Camera did not start. Check Safari camera permission and tap Start AR Camera again.';
+        if (started) startButton.style.display = 'none';
+      }
+
+      startButton.addEventListener('click', startCameraPlayback);
+
+      // AR.js creates its camera video after the scene starts; observe it once it appears.
+      const cameraObserver = new MutationObserver(function () {
+        const videos = prepareCameraVideo();
+        if (videos.length) {
+          status.textContent = 'Camera detected • Tap Start AR Camera if the view is black.';
+        }
+      });
+      cameraObserver.observe(document.body, { childList: true, subtree: true });
+
+      document.addEventListener('visibilitychange', function () {
+        if (!document.hidden) prepareCameraVideo();
+      });
+    })();
+
     // Two-finger pinch zoom for the 3D sofa.
     (function () {
       const sofa = document.querySelector('#sofa');
